@@ -6,6 +6,7 @@ import {
   type LlmCompleteParams,
 } from "./spoken-text.ts";
 import type { OfferExpressionName } from "./expression.ts";
+import { MODEL_API_URL, MODEL_NAME } from "./projection-client.ts";
 
 export type CompletionSource = "agent" | "subagent" | "cron";
 export type CompletionOutcome =
@@ -33,6 +34,12 @@ export type NativeIntegrationConfig = {
   sessionKey?: string;
   telegramTarget?: string;
   projectionApiKeyFile: string;
+  projectionApiUrl: string;
+  projectionModel: string;
+  transcriptionApiKeyFile: string;
+  transcriptionApiUrl: string;
+  transcriptionModel: string;
+  localLlmCaFile?: string;
   agentId: string;
   pollMs: number;
   timeoutMs: number;
@@ -97,6 +104,45 @@ export function createThoughtId(
   return `${source}:${digest.slice(0, 32)}`;
 }
 
+type ModelConfig = {
+  apiUrl: string;
+  model: string;
+  apiKeyFile: string;
+};
+
+function parseModelConfig(
+  values: unknown[],
+  fallback?: ModelConfig,
+): ModelConfig {
+  if (values.every((value) => value === undefined) && fallback) {
+    return fallback;
+  }
+  if (
+    values.some((value) => typeof value !== "string" || !value.trim())
+  ) {
+    throw new Error("XC Body model configuration is incomplete");
+  }
+  const [rawApiUrl, rawModel, rawApiKeyFile] = values as string[];
+  let endpoint: URL;
+  try {
+    endpoint = new URL(rawApiUrl);
+  } catch {
+    throw new Error("XC Body model API URL is invalid");
+  }
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.username ||
+    endpoint.password
+  ) {
+    throw new Error("XC Body model API URL must use HTTPS");
+  }
+  return {
+    apiUrl: endpoint.toString(),
+    model: rawModel.trim(),
+    apiKeyFile: rawApiKeyFile.trim(),
+  };
+}
+
 export function parsePluginConfig(
   value: Record<string, unknown>,
 ): NativeIntegrationConfig {
@@ -106,6 +152,7 @@ export function parsePluginConfig(
   const sessionKey = value.sessionKey;
   const telegramTarget = value.telegramTarget;
   const projectionApiKeyFile = value.projectionApiKeyFile;
+  const localLlmCaFile = value.localLlmCaFile;
   const agentId = value.agentId ?? "main";
   const pollMs = value.pollMs ?? 1_000;
   const timeoutMs = value.timeoutMs ?? 180_000;
@@ -118,6 +165,8 @@ export function parsePluginConfig(
     (telegramTarget !== undefined && typeof telegramTarget !== "string") ||
     typeof projectionApiKeyFile !== "string" ||
     !projectionApiKeyFile.trim() ||
+    (localLlmCaFile !== undefined &&
+      (typeof localLlmCaFile !== "string" || !localLlmCaFile.trim())) ||
     typeof agentId !== "string" ||
     !agentId.trim() ||
     !Number.isInteger(pollMs) ||
@@ -129,6 +178,23 @@ export function parsePluginConfig(
   ) {
     throw new Error("XC Body native integration configuration is invalid");
   }
+  const projectionOverrides = [
+    value.projectionApiUrl,
+    value.projectionModel,
+  ];
+  const projection = parseModelConfig(
+    projectionOverrides.some((item) => item !== undefined)
+      ? [...projectionOverrides, projectionApiKeyFile]
+      : [MODEL_API_URL, MODEL_NAME, projectionApiKeyFile],
+  );
+  const transcription = parseModelConfig(
+    [
+      value.transcriptionApiUrl,
+      value.transcriptionModel,
+      value.transcriptionApiKeyFile,
+    ],
+    projection,
+  );
   let endpoint: URL;
   try {
     endpoint = new URL(summaryUrl);
@@ -165,7 +231,13 @@ export function parsePluginConfig(
     token: token.trim(),
     sessionKey: sessionKey?.trim(),
     telegramTarget: telegramTarget?.trim(),
-    projectionApiKeyFile: projectionApiKeyFile.trim(),
+    projectionApiKeyFile: projection.apiKeyFile,
+    projectionApiUrl: projection.apiUrl,
+    projectionModel: projection.model,
+    transcriptionApiKeyFile: transcription.apiKeyFile,
+    transcriptionApiUrl: transcription.apiUrl,
+    transcriptionModel: transcription.model,
+    localLlmCaFile: localLlmCaFile?.trim(),
     agentId: agentId.trim(),
     pollMs: pollMs as number,
     timeoutMs: timeoutMs as number,

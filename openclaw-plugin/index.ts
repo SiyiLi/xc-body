@@ -12,8 +12,6 @@ import {
   createProjectionCompleter,
 } from "./projection-client.ts";
 
-const TRANSCRIPTION_TIMEOUT_MS = 60_000;
-
 export default definePluginEntry({
   id: "xc-body-native",
   name: "XC Body Native Integration",
@@ -29,12 +27,18 @@ export default definePluginEntry({
       return;
     }
     const completeProjection = createProjectionCompleter({
+      apiUrl: config.projectionApiUrl,
+      model: config.projectionModel,
       apiKeyFile: config.projectionApiKeyFile,
+      extraCaFile: config.localLlmCaFile,
       timeoutMs: config.timeoutMs,
     });
     const transcribeAudio = createAudioTranscriber({
-      apiKeyFile: config.projectionApiKeyFile,
-      timeoutMs: Math.min(config.timeoutMs, TRANSCRIPTION_TIMEOUT_MS),
+      apiUrl: config.transcriptionApiUrl,
+      model: config.transcriptionModel,
+      apiKeyFile: config.transcriptionApiKeyFile,
+      extraCaFile: config.localLlmCaFile,
+      timeoutMs: Math.min(config.timeoutMs, 60_000),
     });
     const integration = new CompletionIntegration({
       complete: completeProjection,

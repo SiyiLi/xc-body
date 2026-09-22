@@ -63,8 +63,8 @@ python3 scripts/check_line_lengths.py
 git diff --check
 ```
 
-The plugin test suite includes a real request to the fixed projection model and
-uses the protected local key file.
+The plugin test suite includes a real request to the configured projection
+model and uses the protected local key file.
 
 ## USB Maintenance
 
@@ -119,7 +119,13 @@ XC_BODY_REGISTRY_REPOSITORY=registry.example/xc-body scripts/deploy.sh
 
 XC_BODY_DEPLOY_TARGET=user@host.example \
 XC_BODY_PUBLIC_URL=https://body.example \
-XC_BODY_PROJECTION_API_KEY_FILE=/path/to/model-api-key \
+XC_BODY_PROJECTION_API_KEY_FILE=/path/to/projection-api-key \
+XC_BODY_PROJECTION_API_URL=https://projection.example/v1/chat/completions \
+XC_BODY_PROJECTION_MODEL=projection-model \
+XC_BODY_LOCAL_LLM_CA_FILE=/path/to/local-llm-ca.pem \
+XC_BODY_TRANSCRIPTION_API_KEY_FILE=/path/to/transcription-api-key \
+XC_BODY_TRANSCRIPTION_API_URL=https://audio.example/v1/chat/completions \
+XC_BODY_TRANSCRIPTION_MODEL=transcription-model \
 XC_BODY_OPENCLAW_SESSION_KEY=agent:main:telegram:direct:CHAT_ID \
 XC_BODY_TELEGRAM_TARGET=CHAT_ID scripts/deploy-openclaw-plugin.sh
 ```
@@ -134,10 +140,12 @@ requires fresh permission for its own deployment surface. None of them flashes
 the robot. Direct conversation requires the exact existing
 session and fixed Telegram target as one pair; setting only one fails closed.
 The controller builds and installs a fresh compiled runtime, restarts OpenClaw,
-and probes the loaded plugin. Projection uses the fixed model request with
-reasoning and thinking disabled; its owner-readable API key file stays outside
-Git. Source changes do not reach the installed plugin until the controller runs
-again.
+and probes the loaded plugin. Custom model endpoints require HTTPS. The optional
+local-LLM CA extends normal public trust for all plugin model clients without
+modifying OpenClaw's process-wide trust. Omit all transcription values to
+inherit the complete projection configuration. Owner-readable API key and CA
+files stay outside Git. Source changes do not reach the installed plugin until
+the controller runs again.
 
 The optional Milestone 4 weather display uses QWeather current conditions.
 Keep these values in the VM's private `gateway.env`:

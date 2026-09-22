@@ -44,7 +44,12 @@ test("sends captured Ogg directly to the configured transcriber", async () => {
   let request: RequestInit | undefined;
   let requestCount = 0;
   const transcribe = createAudioTranscriber(
-    { apiKeyFile, timeoutMs: 1_000 },
+    {
+      apiUrl: "https://transcription.invalid/v1/chat/completions",
+      model: "transcription-model",
+      apiKeyFile,
+      timeoutMs: 1_000,
+    },
     async (input, init) => {
       requestCount += 1;
       requestUrl = String(input);
@@ -68,9 +73,12 @@ test("sends captured Ogg directly to the configured transcriber", async () => {
       route: "conversation",
       expression: null,
     });
-    assert.equal(requestUrl, MODEL_API_URL);
+    assert.equal(
+      requestUrl,
+      "https://transcription.invalid/v1/chat/completions",
+    );
     assert.deepEqual(JSON.parse(String(request?.body)), {
-      model: MODEL_NAME,
+      model: "transcription-model",
       messages: [
         { role: "system", content: TRANSCRIPTION_PROMPT },
         {
@@ -237,13 +245,35 @@ test("does not retry an aborted or timed-out model request", async () => {
 test("configured projection model completes a live request", {
   timeout: 30_000,
 }, async () => {
-  const apiKeyFile = process.env.XC_BODY_PROJECTION_API_KEY_FILE ??
-    join(homedir(), ".openclaw/secrets/nvidia-inference-api-key");
+  const configuredTuple = [
+    process.env.XC_BODY_PROJECTION_API_URL?.trim(),
+    process.env.XC_BODY_PROJECTION_MODEL?.trim(),
+    process.env.XC_BODY_PROJECTION_API_KEY_FILE?.trim(),
+  ].map((value) => value || undefined);
+  const extraCaFile =
+    process.env.XC_BODY_LOCAL_LLM_CA_FILE?.trim() || undefined;
+  const configuredCount = configuredTuple.filter(Boolean).length;
+  if (configuredCount !== 0 && configuredCount !== 3) {
+    throw new Error("Live projection model tuple is incomplete");
+  }
+  const [apiUrl, model, apiKeyFile] = configuredCount === 3
+    ? configuredTuple as [string, string, string]
+    : [
+        MODEL_API_URL,
+        MODEL_NAME,
+        join(homedir(), ".openclaw/secrets/nvidia-inference-api-key"),
+      ];
+  if (new URL(apiUrl).protocol !== "https:") {
+    throw new Error("Live projection model API URL must use HTTPS");
+  }
 
   let request: RequestInit | undefined;
   const complete = createProjectionCompleter(
     {
+      apiUrl,
+      model,
       apiKeyFile,
+      extraCaFile,
       timeoutMs: 25_000,
     },
     async (input, init) => {
@@ -263,7 +293,9 @@ test("configured projection model completes a live request", {
   });
 
   assert.equal(result.text.trim(), EXPECTED_TEXT);
-  const body = JSON.parse(String(request?.body)) as Record<string, unknown>;
-  assert.equal(body.reasoning_effort, "none");
-  assert.equal(body.thinking_level, "off");
+  if (!extraCaFile) {
+    const body = JSON.parse(String(request?.body)) as Record<string, unknown>;
+    assert.equal(body.reasoning_effort, "none");
+    assert.equal(body.thinking_level, "off");
+  }
 });

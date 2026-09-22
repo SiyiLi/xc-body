@@ -2,7 +2,7 @@
   "id": "xc-body-native",
   "name": "XC Body Native Integration",
   "description": "Connects OpenClaw conversation and offers to XC Body.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "activation": {
     "onStartup": true
   },
@@ -41,7 +41,39 @@
       "projectionApiKeyFile": {
         "type": "string",
         "minLength": 1,
-        "description": "Owner-readable model API key file for fixed transcription and spoken projection."
+        "description": "Owner-readable API key file for spoken projection."
+      },
+      "projectionApiUrl": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://",
+        "description": "HTTPS projection chat-completions URL."
+      },
+      "projectionModel": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Projection model name."
+      },
+      "transcriptionApiUrl": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://",
+        "description": "HTTPS compound-transcription chat-completions URL."
+      },
+      "transcriptionModel": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Compound-transcription model name."
+      },
+      "transcriptionApiKeyFile": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Compound-transcription API key file."
+      },
+      "localLlmCaFile": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Additional CA file shared by local LLM HTTPS clients."
       },
       "agentId": {
         "type": "string",
@@ -80,7 +112,25 @@
       "label": "Telegram target"
     },
     "projectionApiKeyFile": {
-      "label": "Model API key file"
+      "label": "Projection API key file"
+    },
+    "projectionApiUrl": {
+      "label": "Projection API URL"
+    },
+    "projectionModel": {
+      "label": "Projection model"
+    },
+    "transcriptionApiUrl": {
+      "label": "Transcription API URL"
+    },
+    "transcriptionModel": {
+      "label": "Transcription model"
+    },
+    "transcriptionApiKeyFile": {
+      "label": "Transcription API key file"
+    },
+    "localLlmCaFile": {
+      "label": "Local LLM CA file"
     },
     "agentId": {
       "label": "Agent ID"

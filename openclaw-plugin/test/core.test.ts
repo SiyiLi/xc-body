@@ -5,8 +5,76 @@ import {
   CompletionIntegration,
   createThoughtId,
   extractCompletedResult,
+  parsePluginConfig,
   submitSummary,
 } from "../core.ts";
+
+const BASE_CONFIG = {
+  summaryUrl: "https://body.invalid/xc-body/summary/v1",
+  token: "token",
+  projectionApiKeyFile: "/keys/projection",
+};
+
+test("parses complete projection and transcription tuples", () => {
+  const config = parsePluginConfig({
+    ...BASE_CONFIG,
+    projectionApiUrl: "https://projection.invalid/v1/chat/completions",
+    projectionModel: "projection-model",
+    transcriptionApiKeyFile: "/keys/transcription",
+    transcriptionApiUrl: "https://audio.invalid/v1/chat/completions",
+    transcriptionModel: "transcription-model",
+    localLlmCaFile: "/certs/local-llm-ca.pem",
+  });
+
+  assert.equal(config.projectionModel, "projection-model");
+  assert.equal(config.transcriptionModel, "transcription-model");
+  assert.equal(config.transcriptionApiKeyFile, "/keys/transcription");
+  assert.equal(config.localLlmCaFile, "/certs/local-llm-ca.pem");
+});
+
+test("transcription inherits the complete projection tuple", () => {
+  const config = parsePluginConfig({
+    ...BASE_CONFIG,
+    projectionApiUrl: "https://projection.invalid/v1/chat/completions",
+    projectionModel: "projection-model",
+    localLlmCaFile: "/certs/local-llm-ca.pem",
+  });
+
+  assert.equal(config.transcriptionApiUrl, config.projectionApiUrl);
+  assert.equal(config.transcriptionModel, config.projectionModel);
+  assert.equal(
+    config.transcriptionApiKeyFile,
+    config.projectionApiKeyFile,
+  );
+  assert.equal(config.localLlmCaFile, "/certs/local-llm-ca.pem");
+});
+
+test("rejects partial model tuples and plaintext endpoints", () => {
+  for (const overrides of [
+    { projectionApiUrl: "https://projection.invalid/v1/chat/completions" },
+    { projectionModel: "projection-model" },
+    { transcriptionApiUrl: "https://audio.invalid/v1/chat/completions" },
+    { transcriptionModel: "transcription-model" },
+    { transcriptionApiKeyFile: "/keys/transcription" },
+  ]) {
+    assert.throws(
+      () => parsePluginConfig({ ...BASE_CONFIG, ...overrides }),
+      /model configuration is incomplete/,
+    );
+  }
+  assert.throws(
+    () => parsePluginConfig({
+      ...BASE_CONFIG,
+      projectionApiUrl: "http://projection.invalid/v1/chat/completions",
+      projectionModel: "projection-model",
+    }),
+    /model API URL must use HTTPS/,
+  );
+  assert.throws(
+    () => parsePluginConfig({ ...BASE_CONFIG, localLlmCaFile: " " }),
+    /native integration configuration is invalid/,
+  );
+});
 
 test("extracts only assistant messages from the current turn", () => {
   const result = extractCompletedResult([

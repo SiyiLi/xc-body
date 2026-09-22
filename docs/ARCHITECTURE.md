@@ -42,19 +42,19 @@ Docker and are also persisted across container replacement in
 - Owns agent identity, reasoning, and the decision to express something.
 - Selects semantic intentions instead of raw servo or animation commands.
 - Observes successful agent, subagent, and cron completions.
-- Classifies a completion as `offer` or `skip` through the fixed projection
-  client.
+- Classifies a completion as `offer` or `skip` through the configured
+  projection client.
 - Sends accepted bounded speech over authenticated HTTPS.
 
 ### Native OpenClaw plugin
 
 `openclaw-plugin/` observes typed completion hooks, including `agent_end`, and
 deduplicates the same run across hook boundaries. Compound transcription and
-spoken projection use the fixed model with reasoning and thinking disabled.
-They choose from one fixed seven-expression semantic vocabulary. Idle is an
-internal presence and safe-return state, not a model choice. The plugin does
-not own speech encoding, robot motion, pending-offer state, or device
-connectivity.
+spoken projection use complete HTTPS endpoint, model, and API-key tuples, with
+the accepted Gemini request as the default. They choose from one fixed
+seven-expression semantic vocabulary. Idle is an internal presence and
+safe-return state, not a model choice. The plugin does not own speech encoding,
+robot motion, pending-offer state, or device connectivity.
 
 ### Interaction service
 

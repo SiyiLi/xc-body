@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { request as httpsRequest } from "node:https";
+import { getCACertificates } from "node:tls";
 
 import type {
   LlmCompleter,
@@ -41,7 +43,10 @@ JSON matching the required schema. Correct it now. Return only one JSON object \
 with exactly transcript, route, and expression; no Markdown or commentary.`;
 
 type ProjectionClientConfig = {
+  apiUrl?: string;
+  model?: string;
   apiKeyFile: string;
+  extraCaFile?: string;
   timeoutMs: number;
 };
 
@@ -114,10 +119,11 @@ function requestSignal(
 }
 
 function projectionRequestBody(
+  model: string | undefined,
   params: LlmCompleteParams,
 ): Record<string, unknown> {
   return {
-    model: MODEL_NAME,
+    model: model ?? MODEL_NAME,
     messages: [
       { role: "system", content: params.systemPrompt },
       ...params.messages,
@@ -132,11 +138,12 @@ function projectionRequestBody(
 }
 
 function transcriptionRequestBody(
+  model: string | undefined,
   audioBase64: string,
   previousResponse?: string,
 ): Record<string, unknown> {
   return {
-    model: MODEL_NAME,
+    model: model ?? MODEL_NAME,
     messages: [
       { role: "system", content: TRANSCRIPTION_PROMPT },
       {
@@ -170,6 +177,59 @@ function responseText(value: ModelResponse): string {
   return content;
 }
 
+async function requestWithExtraCa(
+  apiUrl: string,
+  apiKey: string,
+  extraCaFile: string,
+  body: string,
+  signal: AbortSignal,
+): Promise<ModelResponse> {
+  const ca = [
+    ...getCACertificates("default"),
+    await readFile(extraCaFile, "utf8"),
+  ];
+  return await new Promise((resolve, reject) => {
+    const request = httpsRequest(
+      apiUrl,
+      {
+        method: "POST",
+        ca,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(body),
+        },
+        signal,
+      },
+      (response) => {
+        if (
+          response.statusCode === undefined ||
+          response.statusCode < 200 ||
+          response.statusCode >= 300
+        ) {
+          response.resume();
+          reject(
+            new Error(`Model API returned ${response.statusCode ?? 0}`),
+          );
+          return;
+        }
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("error", reject);
+        response.on("end", () => {
+          try {
+            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+          } catch {
+            reject(new Error("Model API response is invalid JSON"));
+          }
+        });
+      },
+    );
+    request.on("error", reject);
+    request.end(body);
+  });
+}
+
 async function requestModelText(
   config: ProjectionClientConfig,
   fetchImpl: typeof fetch = fetch,
@@ -180,15 +240,29 @@ async function requestModelText(
   if (!apiKey) {
     throw new Error("Model API key is empty");
   }
-  const response = await fetchImpl(MODEL_API_URL, {
+  const apiUrl = config.apiUrl ?? MODEL_API_URL;
+  const requestBody = JSON.stringify(body);
+  const operationSignal = requestSignal(signal, config.timeoutMs);
+  if (config.extraCaFile) {
+    return responseText(
+      await requestWithExtraCa(
+        apiUrl,
+        apiKey,
+        config.extraCaFile,
+        requestBody,
+        operationSignal,
+      ),
+    );
+  }
+  const response = await fetchImpl(apiUrl, {
     method: "POST",
     headers: {
       authorization: `Bearer ${apiKey}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify(body),
+    body: requestBody,
     redirect: "error",
-    signal: requestSignal(signal, config.timeoutMs),
+    signal: operationSignal,
   });
   if (!response.ok) {
     try {
@@ -217,7 +291,7 @@ export function createProjectionCompleter(
     text: await requestModelText(
       config,
       fetchImpl,
-      projectionRequestBody(params),
+      projectionRequestBody(config.model, params),
       params.signal,
     ),
   });
@@ -232,7 +306,7 @@ export function createAudioTranscriber(
     const firstResponse = await requestModelText(
       config,
       fetchImpl,
-      transcriptionRequestBody(audioBase64),
+      transcriptionRequestBody(config.model, audioBase64),
       operationSignal,
     );
     try {
@@ -242,7 +316,11 @@ export function createAudioTranscriber(
         await requestModelText(
           config,
           fetchImpl,
-          transcriptionRequestBody(audioBase64, firstResponse),
+          transcriptionRequestBody(
+            config.model,
+            audioBase64,
+            firstResponse,
+          ),
           operationSignal,
         ),
       );

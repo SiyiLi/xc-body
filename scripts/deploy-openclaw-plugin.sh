@@ -10,6 +10,12 @@ SUMMARY_URL=$PUBLIC_URL/xc-body/summary/v1
 SESSION_KEY="${XC_BODY_OPENCLAW_SESSION_KEY:-}"
 TELEGRAM_TARGET="${XC_BODY_TELEGRAM_TARGET:-}"
 PROJECTION_API_KEY_FILE="${XC_BODY_PROJECTION_API_KEY_FILE:-}"
+PROJECTION_API_URL="${XC_BODY_PROJECTION_API_URL:-}"
+PROJECTION_MODEL="${XC_BODY_PROJECTION_MODEL:-}"
+LOCAL_LLM_CA_FILE="${XC_BODY_LOCAL_LLM_CA_FILE:-}"
+TRANSCRIPTION_API_KEY_FILE="${XC_BODY_TRANSCRIPTION_API_KEY_FILE:-}"
+TRANSCRIPTION_API_URL="${XC_BODY_TRANSCRIPTION_API_URL:-}"
+TRANSCRIPTION_MODEL="${XC_BODY_TRANSCRIPTION_MODEL:-}"
 STATE_DIR="${XC_BODY_DEPLOY_STATE_DIR:-$REPO/build/deploy}"
 SSH_OPTIONS=(
   -i "$IDENTITY"
@@ -31,6 +37,28 @@ done
 [ -r "$IDENTITY" ] || die "SSH identity is missing: $IDENTITY" 64
 [ -r "$PROJECTION_API_KEY_FILE" ] \
   || die "projection API key file is missing: $PROJECTION_API_KEY_FILE" 64
+if [ -n "$PROJECTION_API_URL" ] || [ -n "$PROJECTION_MODEL" ]; then
+  [ -n "$PROJECTION_API_URL" ] && [ -n "$PROJECTION_MODEL" ] \
+    || die "projection API URL and model must be set together" 64
+  [[ "$PROJECTION_API_URL" =~ ^https:// ]] \
+    || die "projection API URL must use HTTPS" 64
+fi
+if [ -n "$LOCAL_LLM_CA_FILE" ]; then
+  [ -r "$LOCAL_LLM_CA_FILE" ] \
+    || die "local LLM CA file is missing: $LOCAL_LLM_CA_FILE" 64
+fi
+if [ -n "$TRANSCRIPTION_API_URL" ] || \
+   [ -n "$TRANSCRIPTION_MODEL" ] || \
+   [ -n "$TRANSCRIPTION_API_KEY_FILE" ]; then
+  [ -n "$TRANSCRIPTION_API_URL" ] && \
+    [ -n "$TRANSCRIPTION_MODEL" ] && \
+    [ -n "$TRANSCRIPTION_API_KEY_FILE" ] \
+    || die "transcription API URL, model, and key file must be set together" 64
+  [[ "$TRANSCRIPTION_API_URL" =~ ^https:// ]] \
+    || die "transcription API URL must use HTTPS" 64
+  [ -r "$TRANSCRIPTION_API_KEY_FILE" ] \
+    || die "transcription API key file is missing: $TRANSCRIPTION_API_KEY_FILE" 64
+fi
 [[ "$PUBLIC_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] \
   || die "XC_BODY_PUBLIC_URL must be an HTTPS origin without a port" 64
 if [ -n "$SESSION_KEY" ] || [ -n "$TELEGRAM_TARGET" ]; then
@@ -89,7 +117,10 @@ openclaw plugins install --force "$plugin_path" >/dev/null
 unset configured_paths plugin_path
 config=$(python3 - \
   "$token" "$SUMMARY_URL" "$VOICE_URL" "$SESSION_KEY" \
-  "$TELEGRAM_TARGET" "$PROJECTION_API_KEY_FILE" <<'PY'
+  "$TELEGRAM_TARGET" "$PROJECTION_API_KEY_FILE" \
+  "$PROJECTION_API_URL" "$PROJECTION_MODEL" "$LOCAL_LLM_CA_FILE" \
+  "$TRANSCRIPTION_API_KEY_FILE" "$TRANSCRIPTION_API_URL" \
+  "$TRANSCRIPTION_MODEL" <<'PY'
 import json
 import sys
 
@@ -99,14 +130,30 @@ import sys
     voice_url,
     session_key,
     telegram_target,
-    api_key_file,
+    projection_api_key_file,
+    projection_api_url,
+    projection_model,
+    local_llm_ca_file,
+    transcription_api_key_file,
+    transcription_api_url,
+    transcription_model,
 ) = sys.argv[1:]
 config = {
     "summaryUrl": summary_url,
     "token": token,
-    "projectionApiKeyFile": api_key_file,
+    "projectionApiKeyFile": projection_api_key_file,
     "timeoutMs": 180000,
 }
+for key, value in {
+    "projectionApiUrl": projection_api_url,
+    "projectionModel": projection_model,
+    "localLlmCaFile": local_llm_ca_file,
+    "transcriptionApiKeyFile": transcription_api_key_file,
+    "transcriptionApiUrl": transcription_api_url,
+    "transcriptionModel": transcription_model,
+}.items():
+    if value:
+        config[key] = value
 if voice_url:
     config.update({
         "voiceUrl": voice_url,
